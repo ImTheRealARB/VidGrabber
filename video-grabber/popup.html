@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Downex — Video Grabber</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="icons/icon32.png" alt="" class="brand-logo">
+      <span class="brand-name">Downex</span>
+      <span class="pill-count" id="header-pill" hidden></span>
+    </div>
+    <div class="topbar-actions">
+      <button class="helper-pill" id="helper-pill" title="Checking yt-dlp helper…">
+        <span class="dot" id="helper-dot"></span>
+        <span id="helper-label">Helper</span>
+      </button>
+      <button class="icon-btn" id="btn-rescan" title="Rescan page for videos">
+        <svg viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+      </button>
+      <button class="icon-btn" id="btn-settings" title="Settings">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <section class="drawer" id="settings" hidden>
+    <div class="drawer-inner">
+      <label class="field-label" for="folder">Save subfolder inside your Downloads folder</label>
+      <div class="input-row">
+        <input id="folder" type="text" placeholder="e.g. ReactionVids/Downloads" spellcheck="false">
+      </div>
+      <div class="field-hint" id="folder-preview"></div>
+      <div class="diag-box" id="helper-diag"></div>
+    </div>
+  </section>
+
+  <main class="content">
+    <!-- Dedicated hero card on YouTube pages -->
+    <section id="yt-hero" hidden></section>
+
+    <!-- Detected direct/HLS streams on the active tab -->
+    <section id="list"></section>
+
+    <!-- Compact yt-dlp page grabber on non-YouTube pages -->
+    <section id="ytdlp" class="ytdlp-bar" hidden>
+      <div class="row">
+        <span class="badge yt">YT-DLP</span>
+        <span class="hint" id="yt-hint">Checking helper…</span>
+        <select id="yt-mode" title="Quality">
+          <option value="best">Best</option>
+          <option value="1080">1080p</option>
+          <option value="720">720p</option>
+          <option value="480">480p</option>
+          <option value="audio">Audio only</option>
+        </select>
+        <button class="primary-pill" id="yt-go" disabled>Download page</button>
+      </div>
+      <div class="inline-status" id="yt-bar-status" hidden></div>
+    </section>
+
+    <!-- Active & recent downloads hydrated across popup reopens -->
+    <section id="downloads-tray" class="tray" hidden>
+      <div class="tray-head">
+        <span class="tray-title">Downloads</span>
+        <button class="text-btn" id="btn-clear-jobs" hidden>Clear finished</button>
+      </div>
+      <div class="tray-items" id="tray-items"></div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <button class="dest-link" id="btn-dest" title="Open Downloads folder">
+      <svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+      <span id="dest-text">Downloads</span>
+    </button>
+    <span class="ver" id="version"></span>
+    <div class="footer-btns">
+      <button class="icon-btn" id="btn-history" title="Browser download history">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+      </button>
+      <button class="icon-btn" id="btn-clear" title="Clear detected media">
+        <svg viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M6 6l1 14h10l1-14"/></svg>
+      </button>
+    </div>
+  </footer>
+
+  <div class="toast" id="toast" aria-live="polite"></div>
+
+  <script src="mp4.js"></script>
+  <script src="hls.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
