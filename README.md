@@ -18,7 +18,7 @@
 
 
 <p align="center">
-  <img src="docs/screenshots/vidgrabber-popup.png" alt="VidGrabber popup listing a detected MP4 file and an HLS stream with a 1080p quality picker" width="440">
+  <img src="docs/screenshots/vidgrabber-popup.png" alt="VidGrabber popup listing a detected MP4 file, an HLS stream with a 1080p quality picker, and the yt-dlp page download" width="440">
 </p>
 <p align="center"><sub>Detecting a direct MP4 and an HLS stream on a sample page (Big Buck Bunny, CC BY 3.0, Blender Foundation).</sub></p>
 
