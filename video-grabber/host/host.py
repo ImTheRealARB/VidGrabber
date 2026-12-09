@@ -1,4 +1,4 @@
-"""Native messaging host: lets the Video Grabber extension run yt-dlp.
+"""Native messaging host: lets the VidGrabber extension run yt-dlp.
 
 Browsers (Brave/Chrome/Edge) launch one copy of this script per native-messaging
 connection and talk over stdin/stdout using Chrome's 4-byte little-endian length

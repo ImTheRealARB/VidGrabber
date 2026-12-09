@@ -3,7 +3,7 @@
 # Requires Python, yt-dlp, and ffmpeg already installed (and deno for YouTube JS challenge solving).
 $ErrorActionPreference = "Stop"
 
-$name = "com.downex.ytdlp"
+$name = "com.vidgrabber.ytdlp"
 $extId = "lfcmdgogmlijkjnbkmnjckcjjkbjclfj"   # fixed by the "key" field in manifest.json
 $here = $PSScriptRoot
 
@@ -38,7 +38,7 @@ Set-Content -Encoding ascii "$here\host.bat" "@echo off`r`n`"$python`" -u `"%~dp
 # Native messaging manifest (ASCII / BOM-less so Chromium-based browsers never choke on a UTF-8 BOM).
 @{
     name            = $name
-    description     = "Runs yt-dlp for Video Grabber"
+    description     = "Runs yt-dlp for VidGrabber"
     path            = "$here\host.bat"
     type            = "stdio"
     allowed_origins = @("chrome-extension://$extId/")

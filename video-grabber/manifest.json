@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Video Grabber",
+  "name": "VidGrabber",
   "version": "1.5.0",
   "description": "Detects videos and audio on the page and saves them to your Downloads folder.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArhhB85v2Sed0EjjhDS8ZDwcPtwYNE2yB6Xhf0l/uaBY4ebUskI7rn2xBpNyvXvDjD58mGIKZS5rR/Xb5FjUMkYk79mzWgOltoGd+ILYqpCe4wuHA4kkZLKDHKLGfx5mRnCsflgKLZdGfbruj7khbFp/C7r7xx3aaszaUl7lo7wWHDR3ypO0MHiLB5jfh8g0BmXV7LyGRlgmvq3OzodR77JaDE1FCYD+iINHi1Daaf2LsUlO8XX/oSOt2dnPv+mHePvjtYG7F7BfPS2HWuw49BK3ApfGH5VeGb26GeGGGH21OP4AFrRkcu3f5wifXmvg+FLZA3JngZRF+V7iy4VsDUwIDAQAB",
@@ -10,7 +10,7 @@
   "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "Video Grabber",
+    "default_title": "VidGrabber",
     "default_icon": { "16": "icons/icon16.png", "32": "icons/icon32.png" }
   },
   "content_scripts": [

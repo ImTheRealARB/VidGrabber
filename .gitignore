@@ -20,7 +20,7 @@ __pycache__/
 # They contain absolute paths to the user's own Python, yt-dlp, ffmpeg and deno.
 video-grabber/host/config.json
 video-grabber/host/host.bat
-video-grabber/host/com.downex.ytdlp.json
+video-grabber/host/com.vidgrabber.ytdlp.json
 
 # Written by host.py at runtime (update timestamp and last update error)
 video-grabber/host/last_update.txt

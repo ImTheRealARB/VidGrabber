@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="video-grabber/icons/icon128.png" alt="Downex logo" width="96">
+<img src="video-grabber/icons/icon128.png" alt="VidGrabber logo" width="96">
 
-# Downex
+# VidGrabber
 
 **A Chrome and Brave extension that finds the videos on a page and saves them to your Downloads folder.**
 
@@ -15,21 +15,26 @@
 
 </div>
 
-Downex appears in the browser as "Video Grabber" (the name in `manifest.json`). Downex is the project name.
+
+
+<p align="center">
+  <img src="docs/screenshots/vidgrabber-popup.png" alt="VidGrabber popup listing a detected MP4 file and an HLS stream with a 1080p quality picker" width="440">
+</p>
+<p align="center"><sub>Detecting a direct MP4 and an HLS stream on a sample page (Big Buck Bunny, CC BY 3.0, Blender Foundation).</sub></p>
 
 ## Why
 
-Video on the web comes in different shapes: a plain MP4 file, an HLS playlist split into hundreds of segments, or a YouTube page that hides the real file. Browser download buttons handle none of these well. Downex watches the page for you, lists what it finds, and uses the right method for each type.
+Video on the web comes in different shapes: a plain MP4 file, an HLS playlist split into hundreds of segments, or a YouTube page that hides the real file. Browser download buttons handle none of these well. VidGrabber watches the page for you, lists what it finds, and uses the right method for each type.
 
 ## Responsible use
 
-Downex is for personal use with content you own or have permission to download. It does not bypass DRM and it will not. Encrypted or DRM-protected streams are refused. Downex has no code to defeat paywalls, logins or copy protection. You are responsible for following the terms of the sites you use and the copyright law where you live.
+VidGrabber is for personal use with content you own or have permission to download. It does not bypass DRM and it will not. Encrypted or DRM-protected streams are refused. VidGrabber has no code to defeat paywalls, logins or copy protection. You are responsible for following the terms of the sites you use and the copyright law where you live.
 
 ## Features
 
 - **Finds media on its own.** It watches network responses and scans `<video>` and `<audio>` elements, including those in iframes, and shows a badge with the count.
 - **Direct files.** MP4, M4V, WebM, MKV, MOV, FLV, MP3, M4A, AAC, OGG, Opus and WAV are saved with the browser's own download manager.
-- **HLS streams (.m3u8).** Pick a quality, and Downex downloads the segments in parallel and joins them in the browser. Separate audio tracks are merged into one MP4 when the stream uses fragmented MP4.
+- **HLS streams (.m3u8).** Pick a quality, and VidGrabber downloads the segments in parallel and joins them in the browser. Separate audio tracks are merged into one MP4 when the stream uses fragmented MP4.
 - **YouTube and other sites through yt-dlp.** An optional local helper runs [yt-dlp](https://github.com/yt-dlp/yt-dlp) for YouTube and any other site yt-dlp supports. Quality options: Best, 1080p, 720p, 480p, or audio only (M4A).
 - **Live progress.** Speed, ETA, cancel, and "Show in folder" for every job. A downloads tray keeps recent jobs when you close the popup.
 - **Your own subfolder.** Files go to a subfolder of Downloads that you choose in settings. File and folder names are cleaned for Windows.
@@ -37,7 +42,7 @@ Downex is for personal use with content you own or have permission to download. 
 
 ## Install
 
-Downex has two parts. The extension works on its own for direct files and HLS. The yt-dlp helper is optional and adds YouTube and other sites.
+VidGrabber has two parts. The extension works on its own for direct files and HLS. The yt-dlp helper is optional and adds YouTube and other sites.
 
 ### 1. Load the extension
 
@@ -49,7 +54,7 @@ Prerequisite: Chrome or Brave (any recent Chromium browser with Manifest V3 supp
 4. Click **Load unpacked** and choose the `video-grabber` folder.
 
 ```powershell
-git clone https://github.com/ImTheRealARB/Downex.git
+git clone https://github.com/ImTheRealARB/VidGrabber.git
 ```
 
 ### 2. Install the yt-dlp helper (optional, Windows only)
@@ -87,7 +92,7 @@ Settings (gear icon):
 | yt-dlp quality | Best | Best, 1080p, 720p, 480p or Audio. Remembered between sessions. |
 | Helper status | n/a | Shows the yt-dlp version, whether deno was found, and the install command if the helper is missing. |
 
-yt-dlp downloads are written as MP4 (or M4A for audio). The 1080p, 720p and 480p modes prefer H.264 so files play everywhere without re-encoding. Downex asks the helper to update yt-dlp after a download when the last update is more than 12 hours old, and once more if a download fails with an error that could be temporary.
+yt-dlp downloads are written as MP4 (or M4A for audio). The 1080p, 720p and 480p modes prefer H.264 so files play everywhere without re-encoding. VidGrabber asks the helper to update yt-dlp after a download when the last update is more than 12 hours old, and once more if a download fails with an error that could be temporary.
 
 ## How it works
 
@@ -114,7 +119,7 @@ flowchart LR
 
 ```text
 video-grabber/
-  manifest.json      Manifest V3 definition (name "Video Grabber", v1.5.0, fixed extension ID)
+  manifest.json      Manifest V3 definition (name "VidGrabber", v1.5.0, fixed extension ID)
   background.js      Service worker: detection, jobs, native messaging
   content.js         Scans video and audio elements in every frame
   popup.html/.css/.js  The popup UI
@@ -127,12 +132,12 @@ video-grabber/
     install.ps1      One-time setup, writes machine-specific files and registers the host
 ```
 
-`install.ps1` also generates `config.json`, `host.bat` and `com.downex.ytdlp.json` in `host/`. They hold paths on your machine and are not committed.
+`install.ps1` also generates `config.json`, `host.bat` and `com.vidgrabber.ytdlp.json` in `host/`. They hold paths on your machine and are not committed.
 
 ## Limitations
 
 - **No DRM.** Encrypted HLS (any `#EXT-X-KEY` other than `METHOD=NONE`) is refused in the popup. DRM video from services like Netflix is out of scope.
-- **Blob and DASH on non-YouTube sites.** A `blob:` video URL cannot be downloaded directly. Downex only sees the real requests behind it, and it does not detect DASH (`.mpd`) manifests. Try the yt-dlp bar for those pages.
+- **Blob and DASH on non-YouTube sites.** A `blob:` video URL cannot be downloaded directly. VidGrabber only sees the real requests behind it, and it does not detect DASH (`.mpd`) manifests. Try the yt-dlp bar for those pages.
 - **HLS is held in memory.** Very long or very high-bitrate streams can use a lot of RAM. Live streams are not handled specially: only the segments listed at that moment are saved.
 - **Legacy HLS (MPEG-TS) with separate audio** is saved as two files, `.ts` video and audio, because joining them would need re-encoding.
 - **Small files are skipped.** Direct files under 300 KB are treated as ads or beacons and not listed.
@@ -141,8 +146,8 @@ video-grabber/
 
 ## FAQ
 
-**Why is it called Video Grabber in my browser?**
-That is the `name` field in `manifest.json`. Downex is the project name, and the internal ID of the helper is `com.downex.ytdlp`.
+**Why is it called VidGrabber in my browser?**
+That is the `name` field in `manifest.json`. VidGrabber is the project name, and the internal ID of the helper is `com.vidgrabber.ytdlp`.
 
 **The popup says the helper is not connected.**
 Run `install.ps1` again from a fresh PowerShell window, then reload the extension. The popup shows the exact command and the reason it failed.
@@ -167,4 +172,4 @@ python -m py_compile video-grabber\host\host.py
 
 ## License
 
-MIT. See [LICENSE](LICENSE). Downex calls [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense) and ffmpeg as separate programs that you install yourself. It does not include or redistribute either one.
+MIT. See [LICENSE](LICENSE). VidGrabber calls [yt-dlp](https://github.com/yt-dlp/yt-dlp) (Unlicense) and ffmpeg as separate programs that you install yourself. It does not include or redistribute either one.

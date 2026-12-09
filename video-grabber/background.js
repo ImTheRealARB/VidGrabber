@@ -8,7 +8,7 @@ const IGNORE_SEG = /\.(ts|m4s|cmfv|cmfa)(\?|#|$)/i;
 const YT_CHUNK_URL = /(^|\.)googlevideo\.com\/videoplayback/i;
 const MIN_SIZE = 300 * 1024; // ignore tiny ads/beacons under 300 KB (direct files only)
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
-const JOBS_STORAGE_KEY = "downex_jobs";
+const JOBS_STORAGE_KEY = "vidgrabber_jobs";
 const MAX_STORED_JOBS = 20;
 
 const tabKey = (tabId) => `tab_${tabId}`;
@@ -467,7 +467,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         schedulePersistJobs();
         broadcastJob(jobs[jobId], true);
 
-        const port = chrome.runtime.connectNative("com.downex.ytdlp");
+        const port = chrome.runtime.connectNative("com.vidgrabber.ytdlp");
         activePorts.set(jobId, port);
 
         port.onMessage.addListener((m) => {
@@ -523,7 +523,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
       }
 
       case "ytdlpPing": {
-        const port = chrome.runtime.connectNative("com.downex.ytdlp");
+        const port = chrome.runtime.connectNative("com.vidgrabber.ytdlp");
         let settled = false;
         const finish = (payload) => {
           if (settled) return;
@@ -592,7 +592,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
           break;
         }
         if (j?.filepath) {
-          const port = chrome.runtime.connectNative("com.downex.ytdlp");
+          const port = chrome.runtime.connectNative("com.vidgrabber.ytdlp");
           let settled = false;
           const finish = (res) => {
             if (settled) return;
