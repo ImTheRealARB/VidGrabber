@@ -1,4 +1,5 @@
-# One-time setup: registers the yt-dlp native messaging host for Brave, Chrome, Chromium, and Edge.
+# One-time setup: registers the yt-dlp native messaging host for Brave, Chrome, Chromium, Edge, and Firefox.
+# (macOS/Linux: use install.sh instead.)
 # Run in PowerShell:  powershell -ExecutionPolicy Bypass -File .\video-grabber\host\install.ps1
 # Requires Python, yt-dlp, and ffmpeg already installed (and deno for YouTube JS challenge solving).
 $ErrorActionPreference = "Stop"
@@ -6,6 +7,12 @@ $ErrorActionPreference = "Stop"
 $name = "com.vidgrabber.ytdlp"
 $extId = "lfcmdgogmlijkjnbkmnjckcjjkbjclfj"   # fixed by the "key" field in manifest.json
 $here = $PSScriptRoot
+
+# Firefox identifies an extension by the id in manifest.json (browser_specific_settings.gecko.id),
+# not by a key-derived hash like Chromium browsers. Read it from there so there is one source of truth.
+$manifest = Get-Content -Raw -Encoding utf8 "$here\..\manifest.json" | ConvertFrom-Json
+$geckoId = $manifest.browser_specific_settings.gecko.id
+if (-not $geckoId) { throw "manifest.json has no browser_specific_settings.gecko.id" }
 
 # Find each required tool. Fail loudly if one is missing instead of guessing.
 function Find-Tool($cmd, $hint) {
@@ -44,6 +51,16 @@ Set-Content -Encoding ascii "$here\host.bat" "@echo off`r`n`"$python`" -u `"%~dp
     allowed_origins = @("chrome-extension://$extId/")
 } | ConvertTo-Json | Set-Content -Encoding ascii "$here\$name.json"
 
+# Firefox needs its own manifest: it uses "allowed_extensions" (extension ids) where Chromium
+# browsers use "allowed_origins" (chrome-extension:// URLs).
+@{
+    name               = $name
+    description        = "Runs yt-dlp for VidGrabber"
+    path               = "$here\host.bat"
+    type               = "stdio"
+    allowed_extensions = @($geckoId)
+} | ConvertTo-Json | Set-Content -Encoding ascii "$here\$name.firefox.json"
+
 # Register per-user (HKCU, no admin rights needed) for Brave, Chrome, Chromium, and Edge.
 $regPaths = @(
     "HKCU:\Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\$name",
@@ -57,5 +74,10 @@ foreach ($reg in $regPaths) {
     Set-ItemProperty -Path $reg -Name "(default)" -Value "$here\$name.json"
 }
 
+# Firefox reads its own registry location (HKCU\Software\Mozilla), pointing at the Firefox manifest.
+$firefoxReg = "HKCU:\Software\Mozilla\NativeMessagingHosts\$name"
+New-Item -Path $firefoxReg -Force | Out-Null
+Set-ItemProperty -Path $firefoxReg -Name "(default)" -Value "$here\$name.firefox.json"
+
 $denoStatus = if ($deno) { "deno found" } else { "deno MISSING" }
-Write-Host "Installed for Brave, Chrome, Chromium, and Edge. yt-dlp $(& $ytdlp --version), $denoStatus. Reload the extension in brave://extensions or chrome://extensions."
+Write-Host "Installed for Brave, Chrome, Chromium, Edge, and Firefox. yt-dlp $(& $ytdlp --version), $denoStatus. Reload the extension in brave://extensions, chrome://extensions, or about:debugging (Firefox)."

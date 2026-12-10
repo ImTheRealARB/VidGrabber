@@ -1,5 +1,9 @@
-// Service worker: detects media requests per tab, manages persistent download jobs,
-// coordinates the offscreen HLS muxer, and bridges native messaging to yt-dlp.
+// Background script: detects media requests per tab, manages persistent download jobs,
+// coordinates the HLS muxer, and bridges native messaging to yt-dlp.
+//
+// It runs in two shapes from the same file (see "background" in manifest.json):
+//   - Chrome / Edge / Brave: a service worker (only this file is loaded).
+//   - Firefox: an event page with mp4.js and hls.js loaded first, so the HLS muxer can run here.
 
 const MEDIA_EXT = /\.(mp4|m4v|webm|mkv|mov|flv|mp3|m4a|aac|ogg|opus|wav|m3u8)(\?|#|$)/i;
 const IGNORE_SEG = /\.(ts|m4s|cmfv|cmfa)(\?|#|$)/i;
@@ -87,7 +91,7 @@ chrome.webRequest.onHeadersReceived.addListener(
   (d) => {
     if (d.tabId < 0) return;
     if (d.statusCode < 200 || d.statusCode >= 300) return;
-    if (/^(blob:|data:|chrome-extension:)/i.test(d.url)) return;
+    if (/^(blob:|data:|chrome-extension:|moz-extension:)/i.test(d.url)) return;
     if (YT_CHUNK_URL.test(d.url) || IGNORE_SEG.test(d.url)) return;
 
     const rawType = header(d.responseHeaders, "content-type");
@@ -187,13 +191,45 @@ function safeFolder(f) {
     .join("/");
 }
 
+// --- HLS worker hosting --------------------------------------------------------------
+// The HLS muxer needs a page with a DOM (Blob + URL.createObjectURL), which a Chrome service
+// worker lacks. Chrome gives us chrome.offscreen for a hidden helper page. Firefox has no
+// chrome.offscreen, but its background page already has a DOM, so there we run the very same
+// worker (startHlsWorker in hls.js) inside this page and talk to it with direct function calls.
+const hasOffscreen = typeof chrome.offscreen !== "undefined";
+let inPageWorkerCommand = null; // Firefox only: the worker's command handler, once started
+
 async function ensureOffscreen() {
+  if (!hasOffscreen) {
+    if (inPageWorkerCommand) return;
+    startHlsWorker({
+      // Worker -> background: run the normal message handler and resolve with its reply.
+      send: (msg) => new Promise((resolve) => handleMessage(msg, {}, resolve)),
+      // Background -> worker: remember the handler so sendToWorker() can call it directly.
+      onCommand: (fn) => { inPageWorkerCommand = fn; },
+    });
+    return;
+  }
   if (await chrome.offscreen.hasDocument()) return;
   await chrome.offscreen.createDocument({
     url: "offscreen.html",
     reasons: ["BLOBS"],
     justification: "Join HLS stream segments into one file for download",
   });
+}
+
+// Send hlsStart / hlsCancel / hlsRevoke to wherever the HLS worker lives.
+function sendToWorker(msg) {
+  if (inPageWorkerCommand) {
+    inPageWorkerCommand(msg);
+    return Promise.resolve();
+  }
+  return chrome.runtime.sendMessage(msg);
+}
+
+// Firefox reports a native-messaging disconnect on port.error; Chrome uses runtime.lastError.
+function portError(port) {
+  return port.error?.message || chrome.runtime.lastError?.message;
 }
 
 // --- Persistent job manager ---------------------------------------------------------
@@ -287,7 +323,7 @@ chrome.downloads.onChanged.addListener(async (delta) => {
 
   if (stateVal === "complete" || stateVal === "interrupted") {
     if (blobUrl) {
-      chrome.runtime.sendMessage({ cmd: "hlsRevoke", blobUrl }).catch(() => {});
+      sendToWorker({ cmd: "hlsRevoke", blobUrl }).catch(() => {});
     }
     downloadJobMap.delete(delta.id);
 
@@ -317,7 +353,9 @@ chrome.downloads.onChanged.addListener(async (delta) => {
 });
 
 // --- Message handler ----------------------------------------------------------------
-chrome.runtime.onMessage.addListener((msg, sender, reply) => {
+// handleMessage is a named function (not just an onMessage callback) so that the in-page
+// HLS worker on Firefox can call it directly instead of going through chrome.runtime.
+function handleMessage(msg, sender, reply) {
   (async () => {
     await ensureJobsLoaded();
 
@@ -392,7 +430,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
         schedulePersistJobs();
         broadcastJob(jobs[jobId], true);
 
-        await chrome.runtime.sendMessage({
+        await sendToWorker({
           cmd: "hlsStart",
           jobId,
           videoUrl: msg.videoUrl,
@@ -506,7 +544,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
           if (j && !isTerminal(j.state)) {
             updateJob(jobId, {
               state: "error",
-              error: chrome.runtime.lastError?.message || "The yt-dlp helper stopped unexpectedly",
+              error: portError(port) || "The yt-dlp helper stopped unexpectedly",
             }, true);
           }
         });
@@ -541,7 +579,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
           );
         });
         port.onDisconnect.addListener(() => {
-          finish({ ok: false, error: chrome.runtime.lastError?.message || "Helper not installed" });
+          finish({ ok: false, error: portError(port) || "Helper not installed" });
         });
         port.postMessage({ cmd: "ping" });
         break;
@@ -562,7 +600,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
             setTimeout(() => { try { port.disconnect(); } catch {} }, 250);
           }
         } else if (j.kind === "hls") {
-          chrome.runtime.sendMessage({ cmd: "hlsCancel", jobId: msg.jobId }).catch(() => {});
+          sendToWorker({ cmd: "hlsCancel", jobId: msg.jobId }).catch(() => {});
         } else if (j.kind === "direct" && j.downloadId) {
           await chrome.downloads.cancel(j.downloadId).catch(() => {});
         }
@@ -606,7 +644,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
             finish(m.type === "revealed" ? { ok: true } : { ok: false, error: m.error || "Could not open file" });
           });
           port.onDisconnect.addListener(() => {
-            finish({ ok: false, error: chrome.runtime.lastError?.message || "Helper disconnected" });
+            finish({ ok: false, error: portError(port) || "Helper disconnected" });
           });
           port.postMessage({ cmd: "reveal", filepath: j.filepath });
           break;
@@ -646,5 +684,7 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   })().catch((e) => {
     reply({ ok: false, error: e?.message || String(e) });
   });
-  return true;
-});
+  return true; // keep the reply channel open for the async reply
+}
+
+chrome.runtime.onMessage.addListener(handleMessage);

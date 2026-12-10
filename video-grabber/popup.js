@@ -12,7 +12,35 @@ const ICON = {
 
 const HLS_CACHE_PREFIX = "hls_meta_";
 const HLS_CACHE_TTL_MS = 5 * 60 * 1000;
-const INSTALL_CMD = "powershell -ExecutionPolicy Bypass -File video-grabber\\host\\install.ps1";
+
+// The helper installer and the deno install command differ per OS. chrome.runtime.getPlatformInfo()
+// returns os = "win" | "mac" | "linux" | "android" | "cros" | "openbsd" (Chrome and Firefox both support it).
+// Run these from the folder where you cloned the repo.
+const PLATFORM_HELP = {
+  win: {
+    shell: "PowerShell",
+    install: "powershell -ExecutionPolicy Bypass -File video-grabber\\host\\install.ps1",
+    installScript: "install.ps1",
+    deno: "winget install DenoLand.Deno",
+  },
+  mac: {
+    shell: "Terminal",
+    install: "bash video-grabber/host/install.sh",
+    installScript: "install.sh",
+    deno: "brew install deno",
+  },
+  // Linux and anything else Unix-like (the install.sh script handles all of them).
+  linux: {
+    shell: "a terminal",
+    install: "bash video-grabber/host/install.sh",
+    installScript: "install.sh",
+    deno: "curl -fsSL https://deno.land/install.sh | sh",
+  },
+};
+let platformHelp = PLATFORM_HELP.linux;
+let isWindows = false;
+// "Show downloads history" opens chrome://downloads, which Firefox does not let extensions open.
+const IS_FIREFOX = navigator.userAgent.includes("Firefox");
 
 let tab = null;
 let helperState = { checked: false, ok: false, version: "", warning: null, deno: false, error: "" };
@@ -106,6 +134,10 @@ window.addEventListener("unload", () => {
 (async () => {
   [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
 
+  const { os } = await chrome.runtime.getPlatformInfo();
+  isWindows = os === "win";
+  platformHelp = PLATFORM_HELP[os] || PLATFORM_HELP.linux;
+
   const { saveFolder, ytMode } = await chrome.storage.local.get({
     saveFolder: "ReactionVids/Downloads",
     ytMode: "best",
@@ -116,7 +148,9 @@ window.addEventListener("unload", () => {
     const val = $("#folder").value.trim();
     const label = destLabel(val);
     $("#dest-text").textContent = label;
-    $("#folder-preview").textContent = `Files save to: C:\\Users\\...\\${label.replace(/\//g, "\\")}`;
+    $("#folder-preview").textContent = isWindows
+      ? `Files save to: C:\\Users\\...\\${label.replace(/\//g, "\\")}`
+      : `Files save to: ~/${label}`;
   };
   syncFolderDisplay();
   $("#folder").oninput = () => {
@@ -133,7 +167,8 @@ window.addEventListener("unload", () => {
     $("#settings").hidden = !open;
     $("#btn-settings").classList.toggle("active", open);
   };
-  $("#btn-history").onclick = () => chrome.tabs.create({ url: "chrome://downloads" });
+  if (IS_FIREFOX) $("#btn-history").hidden = true;
+  else $("#btn-history").onclick = () => chrome.tabs.create({ url: "chrome://downloads" });
   $("#btn-dest").onclick = () => chrome.downloads.showDefaultFolder();
   $("#btn-clear").onclick = async () => {
     await send({ cmd: "clear", tabId: tab.id });
@@ -225,10 +260,10 @@ async function setupHelper() {
     hint.textContent = `Helper not connected (${r?.error || "not installed"})`;
     diag.innerHTML = `
       <div class="diag-err">yt-dlp native helper is not connected (${escapeHtml(r?.error || "missing")}).</div>
-      <div>Run this once in PowerShell, then reload the extension:</div>
-      <div class="diag-cmd"><code>${INSTALL_CMD}</code><button class="mini-btn" id="copy-install">Copy</button></div>`;
+      <div>Run this once in ${platformHelp.shell}, then reload the extension:</div>
+      <div class="diag-cmd"><code>${platformHelp.install}</code><button class="mini-btn" id="copy-install">Copy</button></div>`;
     $("#copy-install").onclick = () => {
-      navigator.clipboard.writeText(INSTALL_CMD);
+      navigator.clipboard.writeText(platformHelp.install);
       showToast("Install command copied");
     };
     syncYouTubeButtons();
@@ -246,7 +281,7 @@ async function setupHelper() {
   lines.push(
     r.deno
       ? `<div>JS challenge solver: <strong style="color:var(--ok)">deno ready</strong></div>`
-      : `<div class="diag-warn">deno not found: some YouTube formats may fail. Install with <code>winget install DenoLand.Deno</code> and re-run install.ps1.</div>`
+      : `<div class="diag-warn">deno not found: some YouTube formats may fail. Install with <code>${escapeHtml(platformHelp.deno)}</code> and re-run ${platformHelp.installScript}.</div>`
   );
   if (r.warning) {
     lines.push(`<div class="diag-warn">Auto-update warning: ${escapeHtml(r.warning)}</div>`);

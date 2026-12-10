@@ -1,15 +1,16 @@
+#!/usr/bin/env python3
 """Native messaging host: lets the VidGrabber extension run yt-dlp.
 
-Browsers (Brave/Chrome/Edge) launch one copy of this script per native-messaging
-connection and talk over stdin/stdout using Chrome's 4-byte little-endian length
-prefix followed by UTF-8 JSON. Nothing else may ever be written to stdout, or the
-framing breaks.
+Works on Windows, macOS and Linux. Browsers (Chrome, Chromium, Brave, Edge, Vivaldi, Firefox)
+launch one copy of this script per native-messaging connection and talk over stdin/stdout using
+a 4-byte little-endian length prefix followed by UTF-8 JSON. Nothing else may ever be written
+to stdout, or the framing breaks.
 
 Requests (from the extension):
   {"cmd": "ping"}
   {"cmd": "download", "url": "...", "folder": "Sub/Folder", "mode": "best|1080|720|480|audio", "title": "optional"}
   {"cmd": "cancel"}   # sent on the active download connection to kill yt-dlp + children
-  {"cmd": "reveal", "filepath": "..."}  # opens Windows Explorer with the downloaded file selected
+  {"cmd": "reveal", "filepath": "..."}  # opens the file manager on the downloaded file (Explorer / Finder / xdg-open)
 
 Replies (to the extension):
   {"type": "pong", "version": "...", "warning": ... | null, "deno": true|false}
@@ -23,6 +24,7 @@ import collections
 import json
 import os
 import re
+import signal
 import struct
 import subprocess
 import sys
@@ -31,13 +33,53 @@ import time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-# config.json is written by PowerShell 5.1 Set-Content -Encoding utf8, which prepends a BOM;
-# utf-8-sig strips that BOM cleanly.
-CONFIG = json.loads((HERE / "config.json").read_text(encoding="utf-8-sig"))
-YTDLP = CONFIG["yt_dlp"]
-FFMPEG_DIR = str(Path(CONFIG["ffmpeg"]).parent)
-DENO = CONFIG.get("deno") or ""
-DOWNLOADS = Path.home() / "Downloads"
+
+# Which OS we are on. Everything OS-specific below branches on these two flags.
+IS_WINDOWS = sys.platform == "win32"
+IS_MAC = sys.platform == "darwin"
+
+
+def load_config():
+    """Read config.json, which install.ps1 / install.sh wrote with absolute paths to yt-dlp,
+    ffmpeg and (optionally) deno. Absolute paths matter because a browser started from a
+    desktop icon often has a much shorter PATH than your terminal (especially on macOS).
+    Raises a clear error instead of guessing when something required is missing."""
+    cfg_path = HERE / "config.json"
+    if not cfg_path.exists():
+        raise RuntimeError(
+            "config.json is missing next to host.py. Run the installer again "
+            "(install.ps1 on Windows, install.sh on macOS/Linux)."
+        )
+    # install.ps1 writes the file with a UTF-8 BOM (PowerShell 5.1); utf-8-sig strips it
+    # and also reads BOM-less files written by install.sh.
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
+    for key, label in (("yt_dlp", "yt-dlp"), ("ffmpeg", "ffmpeg")):
+        path = cfg.get(key)
+        if not path or not Path(path).exists():
+            raise RuntimeError(
+                f"{label} not found at {path!r} (from config.json). Install {label} and re-run the installer."
+            )
+    return cfg
+
+
+def default_downloads_dir():
+    """Where yt-dlp saves files: the user's Downloads folder.
+    On Linux the folder can be renamed or translated, so honour XDG's user-dirs setting."""
+    if not (IS_WINDOWS or IS_MAC):
+        user_dirs = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "user-dirs.dirs"
+        if user_dirs.exists():
+            m = re.search(r'^XDG_DOWNLOAD_DIR="?([^"\n]+)"?', user_dirs.read_text(encoding="utf-8"), re.M)
+            if m:
+                return Path(m.group(1).replace("$HOME", str(Path.home())))
+    return Path.home() / "Downloads"
+
+
+# Filled in by main() after load_config() succeeds; kept as module globals so the helper
+# functions below can read them without passing them everywhere.
+YTDLP = ""
+FFMPEG_DIR = ""
+DENO = ""
+DOWNLOADS = default_downloads_dir()
 STAMP = HERE / "last_update.txt"
 WARNING = HERE / "update_error.txt"
 UPDATE_EVERY = 12 * 3600  # seconds; sites change often, so check twice a day
@@ -64,8 +106,12 @@ PERMANENT_ERROR_RE = re.compile(
 # Windows reserved filenames (even with an extension) cannot be created safely in Explorer.
 WINDOWS_RESERVED_RE = re.compile(r"^(con|prn|aux|nul|com[1-9]|lpt[1-9])$", re.IGNORECASE)
 
-# CREATE_NO_WINDOW prevents a black cmd console window flashing for each subprocess.
-NO_WINDOW = subprocess.CREATE_NO_WINDOW
+# Windows only: CREATE_NO_WINDOW prevents a black cmd console window flashing for each subprocess.
+# On macOS/Linux the flag does not exist, and 0 means "no special flags".
+NO_WINDOW = subprocess.CREATE_NO_WINDOW if IS_WINDOWS else 0
+# macOS/Linux only: start yt-dlp in its own process group, so cancelling can kill yt-dlp AND the
+# ffmpeg children it spawns (the equivalent of "taskkill /T" on Windows).
+NEW_SESSION = not IS_WINDOWS
 
 # Lock around stdout writes because cancellation listener or main loop may exist alongside.
 SEND_LOCK = threading.Lock()
@@ -181,14 +227,19 @@ def parse_num(token):
 
 
 def kill_proc_tree(proc):
-    """Kill a running subprocess and any ffmpeg/yt-dlp child processes on Windows."""
+    """Kill a running subprocess and any ffmpeg/yt-dlp child processes it started."""
     if proc is None or proc.poll() is not None:
         return
     try:
-        subprocess.run(
-            ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
-            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW,
-        )
+        if IS_WINDOWS:
+            subprocess.run(
+                ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW,
+            )
+        else:
+            # The process was started with start_new_session=True, so its pid is also its
+            # process-group id: killpg takes down yt-dlp and every child in one go.
+            os.killpg(proc.pid, signal.SIGKILL)
     except Exception:
         try:
             proc.kill()
@@ -234,6 +285,7 @@ def run_ytdlp(url, out_dir, mode, title=None, cancel_event=None, proc_holder=Non
     proc = subprocess.Popen(
         cmd, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
         encoding="utf-8", errors="replace", env=clean_env(), creationflags=NO_WINDOW,
+        start_new_session=NEW_SESSION,
     )
     if proc_holder is not None:
         proc_holder["proc"] = proc
@@ -374,7 +426,7 @@ def download(msg):
 
 
 def reveal_file(filepath):
-    """Open Windows Explorer selecting the downloaded file (strictly confined to ~/Downloads)."""
+    """Show the downloaded file in the OS file manager (strictly confined to ~/Downloads)."""
     if not filepath:
         raise ValueError("Missing filepath")
     target = Path(filepath).resolve()
@@ -383,13 +435,33 @@ def reveal_file(filepath):
         raise ValueError("Refusing to reveal a path outside Downloads")
     if not target.exists():
         raise FileNotFoundError(f"File no longer exists: {target.name}")
-    subprocess.Popen(["explorer", "/select," + str(target)], stdin=subprocess.DEVNULL, creationflags=NO_WINDOW)
+    if IS_WINDOWS:
+        cmd = ["explorer", "/select," + str(target)]  # Explorer opens with the file highlighted
+    elif IS_MAC:
+        cmd = ["open", "-R", str(target)]             # Finder opens with the file highlighted
+    else:
+        # Linux has no standard "select this file" call across file managers, so open its folder.
+        cmd = ["xdg-open", str(target.parent)]
+    try:
+        # stdout/stderr must not inherit our pipe: stdout is the native-messaging channel.
+        subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         creationflags=NO_WINDOW)
+    except FileNotFoundError:
+        raise RuntimeError(f"Could not open the folder: '{cmd[0]}' is not installed")
     send({"type": "revealed", "ok": True})
 
 
 def main():
+    global YTDLP, FFMPEG_DIR, DENO
     while (msg := read_msg()) is not None:
         try:
+            # Load config on every request (cheap) and report problems to the extension as a
+            # normal {"type": "error"} reply, so the popup shows the real reason instead of
+            # a bare "helper disconnected".
+            cfg = load_config()
+            YTDLP = cfg["yt_dlp"]
+            FFMPEG_DIR = str(Path(cfg["ffmpeg"]).parent)
+            DENO = cfg.get("deno") or ""
             cmd = msg.get("cmd")
             if cmd == "ping":
                 warning = WARNING.read_text(encoding="utf-8").strip() if WARNING.exists() else None

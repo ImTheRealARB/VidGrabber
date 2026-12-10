@@ -6,7 +6,17 @@
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEArhhB85v2Sed0EjjhDS8ZDwcPtwYNE2yB6Xhf0l/uaBY4ebUskI7rn2xBpNyvXvDjD58mGIKZS5rR/Xb5FjUMkYk79mzWgOltoGd+ILYqpCe4wuHA4kkZLKDHKLGfx5mRnCsflgKLZdGfbruj7khbFp/C7r7xx3aaszaUl7lo7wWHDR3ypO0MHiLB5jfh8g0BmXV7LyGRlgmvq3OzodR77JaDE1FCYD+iINHi1Daaf2LsUlO8XX/oSOt2dnPv+mHePvjtYG7F7BfPS2HWuw49BK3ApfGH5VeGb26GeGGGH21OP4AFrRkcu3f5wifXmvg+FLZA3JngZRF+V7iy4VsDUwIDAQAB",
   "permissions": ["webRequest", "downloads", "storage", "tabs", "offscreen", "scripting", "nativeMessaging"],
   "host_permissions": ["<all_urls>"],
-  "background": { "service_worker": "background.js" },
+  "background": {
+    "service_worker": "background.js",
+    "scripts": ["mp4.js", "hls.js", "background.js"]
+  },
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "vidgrabber@imtherealarb.github.io",
+      "strict_min_version": "128.0",
+      "data_collection_permissions": { "required": ["none"] }
+    }
+  },
   "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
   "action": {
     "default_popup": "popup.html",

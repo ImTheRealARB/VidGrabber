@@ -142,12 +142,19 @@ const HLS = {
   },
 };
 
-// Offscreen page side: download segments concurrently, mux tracks, hand Blob URL to background.js.
-if (location.pathname.endsWith("offscreen.html")) {
+// The HLS download worker: download segments concurrently, mux tracks, hand a Blob URL to
+// background.js. It needs a page with a DOM (Blob, URL.createObjectURL), so it runs in one of two places:
+//   - Chrome/Edge/Brave: inside the hidden offscreen.html document (see the bottom of this file).
+//   - Firefox: inside the background page itself, because Firefox has no chrome.offscreen API.
+// The worker never touches chrome.runtime directly. The host page passes in a "bridge":
+//   send(msg)        -> Promise: deliver a message to background.js and resolve with its reply
+//   onCommand(fn)    -> register fn(msg) to receive hlsStart / hlsCancel / hlsRevoke from background.js
+// That keeps one copy of the logic for both browsers; only the plumbing differs.
+function startHlsWorker({ send, onCommand }) {
   const activeJobs = new Map(); // jobId -> AbortController
   const blobUrls = new Map();   // blobUrl -> fallback cleanup timer
 
-  chrome.runtime.onMessage.addListener((msg) => {
+  onCommand((msg) => {
     if (msg.cmd === "hlsStart") {
       run(msg);
     } else if (msg.cmd === "hlsCancel") {
@@ -212,7 +219,7 @@ if (location.pathname.endsWith("offscreen.html")) {
     }, 300000);
     blobUrls.set(blobUrl, timer);
 
-    const res = await chrome.runtime.sendMessage({
+    const res = await send({
       cmd: "hlsSave",
       jobId,
       blobUrl,
@@ -232,7 +239,7 @@ if (location.pathname.endsWith("offscreen.html")) {
   async function run({ jobId, videoUrl, audioUrl, title, folder }) {
     const ctrl = new AbortController();
     activeJobs.set(jobId, ctrl);
-    const report = (o) => chrome.runtime.sendMessage({ cmd: "hlsProgress", jobId, ...o }).catch(() => {});
+    const report = (o) => send({ cmd: "hlsProgress", jobId, ...o }).catch(() => {});
 
     try {
       const [v, a] = await Promise.all([
@@ -323,4 +330,13 @@ if (location.pathname.endsWith("offscreen.html")) {
   function extOf(url, fallback) {
     return url?.match(/\.(\w{2,4})(\?|#|$)/)?.[1] || fallback;
   }
+}
+
+// Chrome: offscreen.html loads this file, so wire the worker to chrome.runtime messaging here.
+// (In Firefox, background.js calls startHlsWorker itself with an in-page bridge.)
+if (location.pathname.endsWith("offscreen.html")) {
+  startHlsWorker({
+    send: (msg) => chrome.runtime.sendMessage(msg),
+    onCommand: (fn) => chrome.runtime.onMessage.addListener(fn),
+  });
 }
