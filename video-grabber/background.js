@@ -14,6 +14,10 @@ const MIN_SIZE = 300 * 1024; // ignore tiny ads/beacons under 300 KB (direct fil
 const WINDOWS_RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 const JOBS_STORAGE_KEY = "vidgrabber_jobs";
 const MAX_STORED_JOBS = 20;
+// Native messaging host name. Must match "name" in host/install.ps1 and host/install.sh;
+// one constant here so a rename cannot leave a stale copy behind (the Downex to VidGrabber rename
+// had to touch every connectNative call by hand).
+const NATIVE_HOST = "com.vidgrabber.ytdlp";
 
 const tabKey = (tabId) => `tab_${tabId}`;
 const urlKey = (tabId) => `url_${tabId}`;
@@ -505,7 +509,7 @@ function handleMessage(msg, sender, reply) {
         schedulePersistJobs();
         broadcastJob(jobs[jobId], true);
 
-        const port = chrome.runtime.connectNative("com.vidgrabber.ytdlp");
+        const port = chrome.runtime.connectNative(NATIVE_HOST);
         activePorts.set(jobId, port);
 
         port.onMessage.addListener((m) => {
@@ -561,7 +565,7 @@ function handleMessage(msg, sender, reply) {
       }
 
       case "ytdlpPing": {
-        const port = chrome.runtime.connectNative("com.vidgrabber.ytdlp");
+        const port = chrome.runtime.connectNative(NATIVE_HOST);
         let settled = false;
         const finish = (payload) => {
           if (settled) return;
@@ -570,7 +574,10 @@ function handleMessage(msg, sender, reply) {
           try { port.disconnect(); } catch {}
           reply(payload);
         };
-        const timer = setTimeout(() => finish({ ok: false, error: "Helper ping timed out" }), 6000);
+        // 15 s: a ping starts Python and runs "yt-dlp --version" (about 2 s warm). The first run
+        // after a reboot can be much slower while antivirus scans yt-dlp.exe, and a shorter limit
+        // then shows "Helper offline" for a helper that is working.
+        const timer = setTimeout(() => finish({ ok: false, error: "Helper ping timed out" }), 15000);
         port.onMessage.addListener((m) => {
           finish(
             m.type === "pong"
@@ -630,7 +637,7 @@ function handleMessage(msg, sender, reply) {
           break;
         }
         if (j?.filepath) {
-          const port = chrome.runtime.connectNative("com.vidgrabber.ytdlp");
+          const port = chrome.runtime.connectNative(NATIVE_HOST);
           let settled = false;
           const finish = (res) => {
             if (settled) return;

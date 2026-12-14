@@ -5,12 +5,20 @@
 $ErrorActionPreference = "Stop"
 
 $name = "com.vidgrabber.ytdlp"
-$extId = "lfcmdgogmlijkjnbkmnjckcjjkbjclfj"   # fixed by the "key" field in manifest.json
 $here = $PSScriptRoot
+
+$manifest = Get-Content -Raw -Encoding utf8 "$here\..\manifest.json" | ConvertFrom-Json
+
+# Chromium browsers derive the extension id from the "key" field in manifest.json:
+# SHA-256 of the decoded key, first 16 bytes as hex, each hex digit 0-f mapped to a letter a-p.
+# Computing it here (instead of pasting the id) means a new key can never leave a stale id behind.
+if (-not $manifest.key) { throw "manifest.json has no key field, so the extension id is not fixed" }
+$hash = [Security.Cryptography.SHA256]::Create().ComputeHash([Convert]::FromBase64String($manifest.key))
+$hex = -join ($hash[0..15] | ForEach-Object { '{0:x2}' -f $_ })
+$extId = -join ($hex.ToCharArray() | ForEach-Object { [char]([Convert]::ToInt32("$_", 16) + 97) })
 
 # Firefox identifies an extension by the id in manifest.json (browser_specific_settings.gecko.id),
 # not by a key-derived hash like Chromium browsers. Read it from there so there is one source of truth.
-$manifest = Get-Content -Raw -Encoding utf8 "$here\..\manifest.json" | ConvertFrom-Json
 $geckoId = $manifest.browser_specific_settings.gecko.id
 if (-not $geckoId) { throw "manifest.json has no browser_specific_settings.gecko.id" }
 
@@ -21,7 +29,11 @@ function Find-Tool($cmd, $hint) {
     return $c.Source
 }
 
-$python = Find-Tool "python" "winget install Python.Python.3.12"
+# Skip the Microsoft Store "python.exe" in WindowsApps: it is an app alias that browsers cannot
+# launch, so the helper would fail with "native messaging host has exited" despite a clean install.
+$python = Get-Command "python" -All -ErrorAction SilentlyContinue |
+    Where-Object { $_.Source -notlike "*\WindowsApps\*" } | Select-Object -First 1 -ExpandProperty Source
+if (-not $python) { throw "python not found (the Microsoft Store alias does not count). Install it with: winget install Python.Python.3.12" }
 $ytdlp  = Find-Tool "yt-dlp" "winget install yt-dlp.yt-dlp"
 $ffmpeg = Find-Tool "ffmpeg" "winget install yt-dlp.FFmpeg"
 
@@ -80,4 +92,4 @@ New-Item -Path $firefoxReg -Force | Out-Null
 Set-ItemProperty -Path $firefoxReg -Name "(default)" -Value "$here\$name.firefox.json"
 
 $denoStatus = if ($deno) { "deno found" } else { "deno MISSING" }
-Write-Host "Installed for Brave, Chrome, Chromium, Edge, and Firefox. yt-dlp $(& $ytdlp --version), $denoStatus. Reload the extension in brave://extensions, chrome://extensions, or about:debugging (Firefox)."
+Write-Host "Registered extension id $extId. Installed for Brave, Chrome, Chromium, Edge, and Firefox. yt-dlp $(& $ytdlp --version), $denoStatus. Reload the extension in brave://extensions, chrome://extensions, or about:debugging (Firefox)."

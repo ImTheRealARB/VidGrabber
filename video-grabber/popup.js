@@ -260,7 +260,7 @@ async function setupHelper() {
     hint.textContent = `Helper not connected (${r?.error || "not installed"})`;
     diag.innerHTML = `
       <div class="diag-err">yt-dlp native helper is not connected (${escapeHtml(r?.error || "missing")}).</div>
-      <div>Run this once in ${platformHelp.shell}, then reload the extension:</div>
+      <div>Open ${platformHelp.shell} in the VidGrabber folder (the one you cloned), run this, then reload the extension. Run it again whenever you move or rename that folder.</div>
       <div class="diag-cmd"><code>${platformHelp.install}</code><button class="mini-btn" id="copy-install">Copy</button></div>`;
     $("#copy-install").onclick = () => {
       navigator.clipboard.writeText(platformHelp.install);

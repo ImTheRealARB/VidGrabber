@@ -24,6 +24,7 @@ import collections
 import json
 import os
 import re
+import shutil
 import signal
 import struct
 import subprocess
@@ -53,12 +54,28 @@ def load_config():
     # install.ps1 writes the file with a UTF-8 BOM (PowerShell 5.1); utf-8-sig strips it
     # and also reads BOM-less files written by install.sh.
     cfg = json.loads(cfg_path.read_text(encoding="utf-8-sig"))
-    for key, label in (("yt_dlp", "yt-dlp"), ("ffmpeg", "ffmpeg")):
+    changed = False
+    # (config key, command name, required?). deno is optional: YouTube works worse without it.
+    for key, label, required in (("yt_dlp", "yt-dlp", True), ("ffmpeg", "ffmpeg", True), ("deno", "deno", False)):
         path = cfg.get(key)
-        if not path or not Path(path).exists():
+        if path and Path(path).exists():
+            continue
+        # The recorded path went stale. The usual cause: a package manager upgrade moved the tool
+        # (winget puts ffmpeg in a folder named after its version, e.g. ...\ffmpeg-N-126374-...\bin).
+        # Look the same tool up on PATH and save the new location, so the helper keeps working
+        # after upgrades without re-running the installer. Only the same tool is accepted.
+        found = shutil.which(label)
+        if found:
+            cfg[key] = found
+            changed = True
+        elif required:
             raise RuntimeError(
-                f"{label} not found at {path!r} (from config.json). Install {label} and re-run the installer."
+                f"{label} not found at {path!r} (from config.json) or on PATH. "
+                f"Install {label} and re-run the installer."
             )
+    if changed:
+        # Plain UTF-8 without a BOM; the utf-8-sig read above accepts both.
+        cfg_path.write_text(json.dumps(cfg, indent=4), encoding="utf-8")
     return cfg
 
 
